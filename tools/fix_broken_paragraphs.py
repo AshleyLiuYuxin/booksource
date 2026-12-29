@@ -8,9 +8,11 @@
      或者是“《（【”这类左括号/左引号 —— 说明句子没说完；
   2. 下一段的开头是“，。、；：？！”或“”》）】”这类不可能出现在段首的标点。
 满足其一，就把下一段接回上一段（并去掉下一段开头的缩进空格）。
+单独成行的“。”“。””“！””等句子尾巴、单独成行的““”“《”等句子开头，
+以及被从中间拆成两行的“——”“……”，也会接回去。
 
 为了避免误伤，下列情况不合并：
-  * 空行、章节标题（第X章 等）、纯符号分隔行（如 “-”、“※※※”、“***”）；
+  * 空行、章节标题（第X章 等）、纯符号分隔行（如 “-”、“※※※”、“***”、单独的“……”“——”）；
   * 上一段以汉字结尾、下一段以对话 “……” 开头（多半是作者漏了句号，而不是断句）；
     但如果下一段开头只是一个被引号括起来的短词（如 “面试”。），仍然合并；
   * 两行都是“标签：内容”的格式（如 项目编号：XXX / 项目等级：XXX）；
@@ -80,9 +82,15 @@ def is_blank(line):
 
 
 def is_separator(line):
-    """不含任何文字的行，例如 - 、＊、※※※、━━━ 等分隔线。"""
+    """不含任何文字的行，例如 - 、＊、※※※、━━━ 等分隔线。
+    注意：只有“。”“。”” “！”“”” 这类句中/句末标点的行不是分隔线，
+    而是被断开的句子尾巴，需要接回上一行。"""
     s = line.strip(INDENT_CHARS)
-    return bool(s) and not any(is_word_char(c) for c in s)
+    if not s or any(is_word_char(c) for c in s):
+        return False
+    # 以句中/句末标点开头的行（如 “。”），是上一句的尾巴；
+    # 以左引号/左括号结尾的行（如 ““”、“《”），是下一句的开头。
+    return s[0] not in CLOSERS_START | TERMINALS_START | SOFT_START and s[-1] not in OPENERS
 
 
 def is_heading(line):
@@ -119,6 +127,10 @@ def should_merge(a, b):
     b_s = b.lstrip(INDENT_CHARS)
     if not a_s or not b_s:
         return False, ''
+    # 两个字符的标点“——”“……”被从中间拆开了
+    for mark in '—…':
+        if a_s[-1] == mark and a_s[-2:] != mark * 2 and b_s[0] == mark and b_s[:2] != mark * 2:
+            return True, f'“{mark * 2}”被拆开'
     if is_heading(a) or is_heading(b) or is_separator(a) or is_separator(b):
         return False, ''
     if BRACKET_LABEL_RE.match(b):
